@@ -7,6 +7,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildDossier } from "./vendor/makefun-game.ts";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR || join(root, "out");
@@ -17,6 +18,9 @@ function emit(from: string, to: string) {
   chmodSync(to, 0o644);
 }
 emit(join(root, "game", "index.html"), join(out, "index.html"));
+mkdirSync(join(out, "game"), { recursive: true, mode: 0o755 });
+chmodSync(join(out, "game"), 0o755);
+emit(join(root, "game", "index.html"), join(out, "game", "index.html"));
 const shotsIn = join(root, "screenshots");
 if (existsSync(shotsIn)) {
   const shotsOut = join(out, "screenshots");
@@ -48,5 +52,13 @@ const manifest = {
 };
 writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest, null, 2));
 chmodSync(join(out, "manifest.json"), 0o644);
-console.log("SALTWARDEN ready:", join(out, "index.html"));
+writeFileSync(join(out, "dossier.json"), buildDossier(out, {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  game_max_files: 993,
+  game_max_bytes: 50331648,
+  game_path_max_bytes: 1000,
+}));
+chmodSync(join(out, "dossier.json"), 0o644);
+console.log("SALTWARDEN ready:", join(out, "game", "index.html"), "+ dossier.json");
 console.log(JSON.stringify(manifest, null, 2));
