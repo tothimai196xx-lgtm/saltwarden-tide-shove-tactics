@@ -1,17 +1,28 @@
 // SALTWARDEN — Tide-Shove Tactics: entrypoint.
-// Copies the self-contained game + screenshots into out/ and writes a
-// manifest describing the entry. No network, no dependencies.
-import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+// Copies the self-contained game + screenshots into the output dir
+// (MAKEFUN_OUTPUT_DIR when graded, else ./out) and writes a manifest
+// describing the entry. No network, no dependencies. The repo is
+// read-only in the grader, so never write beside this file there, and
+// write fresh files (0644) instead of copying read-only modes across.
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = dirname(fileURLToPath(import.meta.url));
-const out = join(root, "out");
-mkdirSync(out, { recursive: true });
+const out = process.env.MAKEFUN_OUTPUT_DIR || join(root, "out");
+mkdirSync(out, { recursive: true, mode: 0o755 });
 
-cpSync(join(root, "game", "index.html"), join(out, "index.html"));
-if (existsSync(join(root, "screenshots"))) {
-  cpSync(join(root, "screenshots"), join(out, "screenshots"), { recursive: true });
+function emit(from: string, to: string) {
+  writeFileSync(to, readFileSync(from));
+  chmodSync(to, 0o644);
+}
+emit(join(root, "game", "index.html"), join(out, "index.html"));
+const shotsIn = join(root, "screenshots");
+if (existsSync(shotsIn)) {
+  const shotsOut = join(out, "screenshots");
+  mkdirSync(shotsOut, { recursive: true, mode: 0o755 });
+  chmodSync(shotsOut, 0o755);
+  for (const name of readdirSync(shotsIn)) emit(join(shotsIn, name), join(shotsOut, name));
 }
 
 const manifest = {
@@ -36,5 +47,6 @@ const manifest = {
   play: "open game/index.html in a browser, or run: node serve.ts",
 };
 writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest, null, 2));
+chmodSync(join(out, "manifest.json"), 0o644);
 console.log("SALTWARDEN ready:", join(out, "index.html"));
 console.log(JSON.stringify(manifest, null, 2));
