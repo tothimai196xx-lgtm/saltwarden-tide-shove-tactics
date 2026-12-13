@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SALTWARDEN — Tide-Shove Tactics</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,'Times New Roman',serif;background:#0d2226;color:#f2e8cf}
+header{padding:14px 20px 8px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+h1{margin:0;font-size:34px;letter-spacing:3px;color:#ffd98a}h1 span{color:#7fe0d4;font-size:19px;letter-spacing:1px}
+.sub{color:#bcd8d2;font-style:italic;margin-top:2px}
+#hud{display:flex;gap:10px;flex-wrap:wrap}.pill{background:#173a40;border:1px solid #3d7a80;border-radius:20px;padding:6px 13px;font-size:14px}
+.pill b{color:#ffd98a}
+main{display:flex;gap:16px;padding:10px 20px 20px;align-items:flex-start;flex-wrap:wrap}
+#boardWrap{background:#123038;border:2px solid #3d7a80;border-radius:12px;padding:12px;max-width:628px;flex:0 1 628px}
+#objective{font-size:16px;margin:2px 2px 10px;color:#ffe9b0}
+#board{display:grid;grid-template-columns:repeat(9,64px);grid-template-rows:repeat(7,64px);gap:3px}
+.tile{position:relative;border-radius:7px;cursor:pointer;border:1px solid rgba(0,0,0,.35);overflow:hidden}
+.tile:hover{outline:2px solid #fff3}
+.t-plain{background:linear-gradient(145deg,#7fae7a,#5d8f66)}.t-cover{background:linear-gradient(145deg,#4e7d52,#335c3c)}
+.t-high{background:linear-gradient(145deg,#d9b878,#b08d4f)}.t-brine{background:radial-gradient(circle at 50% 40%,#bfeef2,#2e8fa3 70%)}
+.t-thorn{background:linear-gradient(145deg,#6b4a5e,#472f42)}.t-deep{background:radial-gradient(circle at 50% 40%,#2b6f8e,#123f5c 75%)}
+.t-wall{background:linear-gradient(145deg,#8a8f8c,#565d5a)}.t-beacon{background:radial-gradient(circle,#ffe9a8,#d99a3d 75%)}
+.terr{position:absolute;left:3px;bottom:1px;font-size:10px;color:#ffffffcc;text-shadow:0 1px 2px #000}
+.reach{box-shadow:inset 0 0 0 3px #7fe0d4}.targetable{box-shadow:inset 0 0 0 3px #ff7a5c}.intentTile{box-shadow:inset 0 0 0 3px #ffcf4d}
+.unit{position:absolute;inset:5px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ font-size:21px;line-height:1;border:2px solid #0008;box-shadow:0 3px 6px #0007;z-index:2}
+.unit small{font-size:9px;font-family:Verdana,sans-serif;font-weight:bold}
+.ally{background:radial-gradient(circle at 35% 30%,#bff3ea,#1f8a80)}.foe{background:radial-gradient(circle at 35% 30%,#ffb59d,#b03a2e)}
+.unit.sel{outline:3px solid #ffd98a}.unit.done{filter:grayscale(.75) brightness(.75)}
+.hpbar{position:absolute;left:7px;right:7px;bottom:13px;height:5px;background:#0009;border-radius:3px;z-index:3}
+.hpfill{height:100%;background:#8ef08a;border-radius:3px}.foe+.hpbar .hpfill{background:#ff9a7a}
+.intent{position:absolute;top:1px;right:3px;z-index:4;background:#ffcf4d;color:#402a00;font:700 10px Verdana;
+ border-radius:8px;padding:1px 5px}
+aside{flex:1;min-width:330px;max-width:520px;display:flex;flex-direction:column;gap:12px}
+.card{background:#14333a;border:1px solid #3d7a80;border-radius:12px;padding:13px 15px}
+.card h2{margin:0 0 8px;font-size:18px;color:#ffd98a;letter-spacing:1px}
+button{background:#1f6f68;color:#fff;border:1px solid #7fe0d4;border-radius:8px;padding:8px 13px;cursor:pointer;
+ font:600 14px Georgia,serif;margin:2px}button:hover{background:#279183}button:disabled{opacity:.42;cursor:default}
+button.gold{background:#a8731c;border-color:#ffd98a}button.danger{background:#8e352b;border-color:#ffb59d}
+select,input{background:#0d2226;color:#f2e8cf;border:1px solid #3d7a80;border-radius:6px;padding:6px}
+#log{height:150px;overflow:auto;font-size:13.5px;line-height:1.45;color:#d8e8dd}
+#log div{border-bottom:1px dotted #ffffff22;padding:2px 0}
+.small{font-size:13px;color:#bcd8d2;line-height:1.5}.intentRow{font-size:13.5px;padding:3px 0;border-bottom:1px dotted #ffffff22}
+.intentRow b{color:#ffcf4d}
+#overlay{position:fixed;inset:0;background:#06181bd9;display:none;align-items:center;justify-content:center;z-index:9}
+#overlay .box{background:#173a40;border:2px solid #ffd98a;border-radius:16px;padding:28px 34px;max-width:620px;text-align:center}
+#overlay h2{color:#ffd98a;font-size:30px;margin:0 0 10px}
+.kbd{background:#0006;border-radius:4px;padding:0 5px;font-family:Verdana;font-size:12px}
+</style></head><body>
+<header><div><h1>SALTWARDEN <span>— Tide-Shove Tactics</span></h1>
+<div class="sub">Every blow pushes. The marsh does the killing: shove rust-beasts into brine, thorn and deep water.</div></div>
+<div id="hud"></div></header>
+<main>
+<section id="boardWrap"><div id="objective"></div><div id="board"></div>
+<div class="small" style="margin-top:9px">Terrain: 🌾 reed cover (−2 dmg taken) · ⛰ dike high ground (+1 dmg, +1 range) ·
+🫧 brine pit (3 dmg + slow) · 🌵 thorn (2 dmg) · 🌊 deep water (drown: 6 dmg) · 🪨 wall (blocks) · 🔔 beacon.
+<b style="color:#ffcf4d">Yellow badges = enemy intent</b> — exactly what each foe will do when you end the turn.</div></section>
+<aside>
+<div class="card"><h2>⚔ Command</h2><div id="selInfo" class="small">Select a teal warden.</div>
+<div id="actions" style="margin-top:8px"></div>
+<div style="margin-top:10px"><button class="gold" id="endTurn">End Turn ▶ Enemy Phase</button>
+<button id="undoMove">↩ Undo Move</button></div></div>
+<div class="card"><h2>👁 Enemy Intent Preview</h2><div id="intents"></div></div>
+<div class="card"><h2>🗺 Mode &amp; Chapter</h2>
+<select id="modeSel"><option value="campaign">Campaign — 14 chapters</option><option value="skirmish">Skirmish — seeded marsh</option>
+<option value="endless">Endless Tide — waves</option><option value="puzzle">Shove Puzzles — 6 trials</option></select>
+<select id="mapSel"></select> <label class="small">Seed <input id="seedIn" size="7" value="1379"></label>
+<button id="newGame">New Battle</button>
+<div class="small" id="modeInfo"></div></div>
+<div class="card"><h2>🎒 Satchel &amp; Medals</h2><div id="satchel" class="small"></div><div id="medals" class="small"></div></div>
+<div class="card"><h2>📜 Battle Ledger</h2><div id="log"></div></div>
+<div class="card"><h2>🌊 The Tide-Shove Rule</h2><div class="small">
+<b>Attack</b> always pushes the target 1 tile away from the attacker (2 with heavy shove).
+A shove into a <b>hazard</b> deals its damage on top; a shove blocked by a wall or unit deals <b>+2 collision</b> damage instead.
+Wardens get <b>2 AP</b>: one move + one act (attack / ability / item), in any order.
+Height, cover and intent are all shown before you commit — losing is always readable, never random cruelty.
+Damage is fixed; the only dice are seeded crits (+2, 15%), so a seed replays identically.</div></div>
+</aside></main>
+<div id="overlay"><div class="box"><h2 id="ovTitle"></h2><div id="ovBody" class="small" style="font-size:15px"></div>
+<div id="ovBtns" style="margin-top:16px"></div></div></div>
+<script>
+'use strict';
+/* ================= SALTWARDEN — Tide-Shove Tactics =================
+   One named mechanic: the Tide-Shove. 10 classes, 14 campaign maps,
+   6 shove puzzles, skirmish + endless, 8 items, 16 medals, intent AI. */
+const W=9,H=7;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
+ t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let rng=mulberry32(1379);
+const CLASSES={
+ warden:{name:'Salt Warden',icon:'🛡',hp:16,move:3,range:1,dmg:4,shove:2,ab:'Bulwark Slam',abCd:3,
+  abDesc:'Slam adjacent foe: 3 dmg and shove 3 tiles.',desc:'The dike-keeper. Heavy shove, heavier shield.'},
+ harpoon:{name:'Harpooner',icon:'🔱',hp:11,move:3,range:3,dmg:3,shove:1,ab:'Reel In',abCd:3,
+  abDesc:'Pull a foe within 3 tiles one tile toward you, 2 dmg.',desc:'Drags beasts off high ground into the brine.'},
+ lantern:{name:'Lanternier',icon:'🏮',hp:10,move:3,range:2,dmg:2,shove:1,ab:'Blinding Flare',abCd:3,
+  abDesc:'All foes within 2 tiles: −3 dmg on their next intent.',desc:'Her lamp makes intent honest — and weaker.'},
+ netter:{name:'Netter',icon:'🕸',hp:12,move:4,range:2,dmg:2,shove:1,ab:'Cast Net',abCd:3,
+  abDesc:'Root a foe within 2 tiles: it cannot move next phase.',desc:'Fast feet, faster knots.'},
+ alchemist:{name:'Brine Alchemist',icon:'⚗',hp:10,move:3,range:3,dmg:3,shove:1,ab:'Salt Bomb',abCd:4,
+  abDesc:'3×3 blast at range 3: 3 dmg, shoves everyone outward.',desc:'Turns a puddle into a verdict.'},
+ diver:{name:'Mud Diver',icon:'🤿',hp:13,move:4,range:1,dmg:4,shove:1,ab:'Undertow',abCd:3,
+  abDesc:'Swap places with any unit within 3 tiles.',desc:'The marsh moves her; she moves the marsh.'},
+ archer:{name:'Kite Archer',icon:'🪁',hp:10,move:3,range:4,dmg:3,shove:1,ab:'Pinning Shot',abCd:3,
+  abDesc:'Range 4 shot: 2 dmg, target loses its move.',desc:'Kites read the wind; arrows read the intent.'},
+ bell:{name:'Bellkeeper',icon:'🔔',hp:12,move:3,range:2,dmg:2,shove:1,ab:'Toll of Mending',abCd:4,
+  abDesc:'Heal all allies within 2 tiles for 4 HP.',desc:'One toll for the living, one for the tide.'},
+ runner:{name:'Mudrunner',icon:'👣',hp:11,move:5,range:1,dmg:3,shove:2,ab:'Slipstream',abCd:2,
+  abDesc:'Dash: move again up to 4 tiles this turn.',desc:'Never where the intent said she would be.'},
+ caller:{name:'Tidecaller',icon:'🐚',hp:10,move:3,range:3,dmg:2,shove:2,ab:'Surge',abCd:4,
+  abDesc:'Push every foe in a line 2 tiles away, 2 dmg each.',desc:'She does not push beasts. The sea does.'},
+};
+const FOES={
+ crab:{name:'Rust Crab',icon:'🦀',hp:10,move:3,range:1,dmg:3,shove:1},
+ eel:{name:'Gutter Eel',icon:'🐍',hp:8,move:4,range:1,dmg:3,shove:1},
+ heron:{name:'Scrap Heron',icon:'🦩',hp:9,move:3,range:3,dmg:3,shove:1},
+ toad:{name:'Boiler Toad',icon:'🐸',hp:15,move:2,range:1,dmg:4,shove:2},
+ wisp:{name:'Silt Wisp',icon:'👻',hp:7,move:4,range:2,dmg:2,shove:1},
+ brute:{name:'Dredge Brute',icon:'🦏',hp:20,move:2,range:1,dmg:5,shove:2},
+ leech:{name:'Ledger Leech',icon:'🪱',hp:9,move:3,range:2,dmg:2,shove:1},
+ queen:{name:'The Rust Queen',icon:'👑',hp:30,move:2,range:2,dmg:5,shove:2},
+};
+const ITEMS={
+ tonic:{name:'Salt Tonic',icon:'🧪',desc:'Heal selected warden 6 HP.'},
+ bomb:{name:'Brine Bomb',icon:'💣',desc:'Click a tile in range 3: 3 dmg + shove outward.'},
+ rope:{name:'Anchor Rope',icon:'🪢',desc:'Selected warden cannot be shoved this battle.'},
+ boots:{name:'Eel Boots',icon:'🥾',desc:'+2 move for selected warden this turn.'},
+ flare:{name:'Signal Flare',icon:'🎆',desc:'All enemy intents −2 dmg this phase.'},
+ net:{name:'Spare Net',icon:'🥅',desc:'Root a foe in range 3.'},
+ charm:{name:'Tide Charm',icon:'🧿',desc:'Reset selected warden ability cooldown.'},
+ ration:{name:'Pickled Ration',icon:'🍙',desc:'+1 AP: act again this turn.'},
+};
+const MEDALS=['First Shove','Brine Baptism','Thorn Gardener','Deep End','Wallflower','Intent Reader',
+ 'No Warden Down','Three in the Drink','High Ground','Cover Artist','Puzzle Solver','Wave Ten',
+ 'Queen Toppled','Seed Runner','Flawless Ledger','Tide Master'];
+const TERRAIN={'.':['plain',''],',':['cover','🌾 cover'],'^':['high','⛰ high'],'o':['brine','🫧 brine 3'],
+ '*':['thorn','🌵 thorn 2'],'~':['deep','🌊 deep 6'],'#':['wall','🪨 wall'],'B':['beacon','🔔 beacon']};
+const HAZARD={brine:3,thorn:2,deep:6};
+/* 14 campaign maps: layout rows, objective, squad, foes [kind,x,y] */
+const MAPS=[
+{name:'1. First Dike',obj:'rout',objText:'Rout all rust-beasts. Shove one into the brine!',turns:12,
+ rows:['.........',',..,o....','..^..#..,','....o....',',..#..^..','....*....','.........'],
+ squad:['warden','harpoon','bell','runner'],foes:[['crab',7,1],['crab',7,5],['eel',6,3]]},
+{name:'2. Reed Ambush',obj:'rout',objText:'Rout the ambush. Reed cover cuts damage by 2.',turns:12,
+ rows:[',.,.,.,.,','.,.,.,.,.','..,o,o,..','.,.,^,.,.',',.,.,.,.,','..*...*..','.........'],
+ squad:['warden','archer','netter','bell'],foes:[['eel',7,0],['eel',7,6],['heron',8,3],['crab',6,3]]},
+{name:'3. The Brine Steps',obj:'shove',need:3,objText:'Shove 3 beasts into hazards (brine/thorn/deep).',turns:10,
+ rows:['..o...o..','....^....','.o.....o.','....B....','.o.....o.','....*....','..~...~..'],
+ squad:['warden','caller','alchemist','runner'],foes:[['crab',4,1],['crab',2,3],['toad',6,3],['eel',4,5],['crab',7,5]]},
+{name:'4. Beacon Run',obj:'reach',objText:'Get any warden onto the 🔔 beacon and hold to turn end.',turns:8,
+ rows:['........B','..##.....','..#..o...','....##...','.,....#..','..o..#...','.........'],
+ squad:['runner','diver','netter','lantern'],foes:[['eel',5,2],['heron',6,5],['crab',4,4],['wisp',7,1]]},
+{name:'5. Hold the Bell',obj:'survive',need:6,objText:'Survive 6 turns. The bell must keep tolling.',turns:6,
+ rows:['....^....','.,......,','...o.o...','..^B^....','...o.o...','.,......,','....^....'],
+ squad:['warden','bell','lantern','archer'],foes:[['crab',0,0],['crab',8,0],['eel',0,6],['eel',8,6],['heron',4,0]]},
+{name:'6. Thorn Ledger',obj:'rout',objText:'Rout them. Thorn hedges shove beautifully.',turns:12,
+ rows:['.*.*.*.*.','.........','*..o.o..*','....^....','*..o.o..*','.........','.*.*.*.*.'],
+ squad:['alchemist','caller','warden','harpoon'],foes:[['toad',7,3],['crab',6,1],['crab',6,5],['leech',8,3],['eel',5,3]]},
+{name:'7. Deep Channel',obj:'shove',need:4,objText:'Shove 4 beasts into the deep channel (🌊).',turns:11,
+ rows:['....~....','.,..~..,','....~....','.^..~..^','....~....','.,..~..,','....~....'],
+ squad:['caller','warden','diver','harpoon'],foes:[['crab',6,1],['crab',6,5],['toad',7,3],['eel',5,0],['eel',5,6],['heron',8,3]]},
+{name:'8. Heron Roost',obj:'rout',objText:'Rout the roost. Take the dikes — height adds range.',turns:12,
+ rows:['^.......^','..^...^..','....o....','.^.....^.','....o....','..^...^..','^.......^'],
+ squad:['archer','harpoon','lantern','runner'],foes:[['heron',7,1],['heron',7,5],['heron',8,3],['wisp',6,3],['crab',6,0]]},
+{name:'9. The Dredge Yard',obj:'boss',objText:'Topple the Dredge Brute. Walls make collision damage.',turns:14,
+ rows:['..#...#..','..#.,.#..','....o....','.#.....#.','....o....','..#.,.#..','..#...#..'],
+ squad:['warden','alchemist','bell','netter'],foes:[['brute',7,3],['crab',6,1],['crab',6,5],['leech',8,0]]},
+{name:'10. Wisp Hollow',obj:'survive',need:7,objText:'Survive 7 turns in the hollow.',turns:7,
+ rows:[',.,.,.,.,','.,o.,.o,.','..,.,.,..','.,.^B^.,.','..,.,.,..','.,o.,.o,.',',.,.,.,.,'],
+ squad:['lantern','bell','warden','archer'],foes:[['wisp',0,3],['wisp',8,3],['wisp',4,0],['eel',0,0],['eel',8,6]]},
+{name:'11. Twin Dikes',obj:'shove',need:5,objText:'Shove 5 beasts into hazards between the dikes.',turns:12,
+ rows:['^^.....^^','^^.o.o.^^','....*....','..~...~..','....*....','^^.o.o.^^','^^.....^^'],
+ squad:['caller','warden','runner','alchemist'],foes:[['toad',6,2],['toad',6,4],['crab',5,3],['crab',7,1],['crab',7,5],['eel',4,3]]},
+{name:'12. Leech Market',obj:'rout',objText:'Rout the market. Leeches drain — kill or drown them fast.',turns:12,
+ rows:['.#.#.#.#.','.........','.#,o,o#,.','.........','.#,o,o#,.','.........','.#.#.#.#.'],
+ squad:['netter','diver','harpoon','bell'],foes:[['leech',7,1],['leech',7,5],['leech',6,3],['crab',8,3],['heron',8,0]]},
+{name:'13. Queen\'s Approach',obj:'reach',objText:'Reach the beacon beyond the queen\'s guard.',turns:10,
+ rows:['....~...B','.,..~....','....~.#..','.^..~....','....~.#..','.,..~....','....~....'],
+ squad:['runner','diver','caller','lantern'],foes:[['brute',6,3],['heron',7,1],['heron',7,5],['eel',5,0],['eel',5,6]]},
+{name:'14. The Rust Queen',obj:'boss',objText:'Topple the Rust Queen. Every hazard is a weapon.',turns:16,
+ rows:['o...^...o','.,..#..,','..*...*..','^..~B~..^','..*...*..','.,..#..,','o...^...o'],
+ squad:['warden','caller','alchemist','bell'],foes:[['queen',7,3],['crab',6,1],['crab',6,5],['wisp',8,0],['wisp',8,6],['leech',5,3]]},
+];
+const PUZZLES=[
+{name:'Puzzle 1 — One Push',obj:'shove',need:1,objText:'One shove into brine wins. Find it in 2 turns.',turns:2,
+ rows:['.........','....o....','.........','.........','.........','.........','.........'],
+ squad:['warden'],foes:[['crab',3,1]]},
+{name:'Puzzle 2 — Collision',obj:'rout',objText:'No hazard: use wall collision (+2) to finish the eel.',turns:3,
+ rows:['........#','.........','.........','.........','.........','.........','.........'],
+ squad:['warden'],foes:[['eel',7,0]]},
+{name:'Puzzle 3 — Chain Push',obj:'shove',need:2,objText:'Shove 2 beasts into thorn in 4 turns.',turns:4,
+ rows:['....*.*..','.........','.........','.........','.........','.........','.........'],
+ squad:['runner','caller'],foes:[['crab',3,0],['crab',5,0]]},
+{name:'Puzzle 4 — Reel & Drown',obj:'shove',need:1,objText:'Pull, then push into deep water.',turns:4,
+ rows:['....~....','....~....','....~....','....~....','....~....','....~....','....~....'],
+ squad:['harpoon','warden'],foes:[['toad',6,3]]},
+{name:'Puzzle 5 — Swap Trick',obj:'reach',objText:'Swap with the wisp, then step on the beacon.',turns:3,
+ rows:['........B','.........','....#....','....#....','....#....','.........','.........'],
+ squad:['diver'],foes:[['wisp',7,0]]},
+{name:'Puzzle 6 — Surge Line',obj:'shove',need:3,objText:'Three splashes in three turns. Surge helps.',turns:3,
+ rows:['......~..','......~..','......~..','......~..','......~..','......~..','......~..'],
+ squad:['caller'],foes:[['crab',4,1],['crab',4,3],['crab',4,5]]},
+];
+const $=id=>document.getElementById(id);
+const NAMES=['Wren','Moss','Sella','Pike','Juno','Bram','Tilda','Odo','Fen','Lark'];
+let uid=1;
+let G=null;
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},
+ set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let medals=new Set(store.get('saltwarden-medals',[]));
+let unlocked=store.get('saltwarden-unlocked',1);
+function award(m){if(MEDALS.includes(m)&&!medals.has(m)){medals.add(m);store.set('saltwarden-medals',[...medals]);
+ log('🏅 Medal earned: '+m);}}
+function log(s){const el=$('log');const d=document.createElement('div');d.textContent=s;el.prepend(d);}
+const inB=(x,y)=>x>=0&&x<W&&y>=0&&y<H;
+const dist=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+const terrAt=(x,y)=>G.grid[y][x];
+const unitAt=(x,y)=>G.units.find(u=>u.hp>0&&u.x===x&&u.y===y);
+const allies=()=>G.units.filter(u=>u.side==='ally'&&u.hp>0);
+const foes=()=>G.units.filter(u=>u.side==='foe'&&u.hp>0);
+function mkUnit(kind,side,x,y,i){
+ const base=side==='ally'?CLASSES[kind]:FOES[kind];
+ return{id:uid++,kind,side,x,y,name:side==='ally'?NAMES[i%NAMES.length]+' the '+base.name:base.name,
+  icon:base.icon,hp:base.hp,maxhp:base.hp,move:base.move,range:base.range,dmg:base.dmg,shove:base.shove,
+  moved:false,acted:false,cd:0,rooted:false,blinded:0,anchored:false,moveBonus:0};}
+function skirmishMap(seed){
+ const r=mulberry32(seed);const rows=[];
+ for(let y=0;y<H;y++){let row='';for(let x=0;x<W;x++){const v=r();
+  row+=x<2||x>6?'.':v<.10?'o':v<.16?'*':v<.24?',':v<.31?'^':v<.35?'#':v<.39?'~':'.';}rows.push(row);}
+ const kinds=Object.keys(FOES).filter(k=>k!=='queen');
+ const fs=[];for(let i=0;i<6;i++)fs.push([kinds[Math.floor(r()*kinds.length)],6+Math.floor(r()*3),Math.floor(r()*H)]);
+ return{name:'Skirmish #'+seed,obj:'rout',objText:'Rout the seeded marsh. Same seed, same battle.',turns:14,rows,
+  squad:['warden','harpoon','alchemist','bell'],foes:fs};}
+function newBattle(){
+ const mode=$('modeSel').value;const seed=parseInt($('seedIn').value)||1379;
+ rng=mulberry32(seed);uid=1;
+ let map;
+ if(mode==='campaign')map=MAPS[+$('mapSel').value||0];
+ else if(mode==='puzzle')map=PUZZLES[+$('mapSel').value||0];
+ else if(mode==='skirmish')map=skirmishMap(seed);
+ else map={name:'Endless Tide — Wave 1',obj:'endless',objText:'Survive the waves. Score = waves cleared.',turns:999,
+  rows:['....o....','.,.....`,','...#.#...','.^..B..^.','...#.#...','.,......,','....o....'],
+  squad:['warden','caller','bell','archer'],foes:[['crab',7,1],['crab',7,5],['eel',8,3]]};
+ map=JSON.parse(JSON.stringify(map));
+ map.rows=map.rows.map(r=>(r+'.........').slice(0,W).replace(/`/g,'.'));
+ G={mode,map,mapIdx:+$('mapSel').value||0,seed,turn:1,phase:'player',sel:null,action:null,item:null,
+  grid:map.rows.map(r=>[...r].map(c=>(TERRAIN[c]||TERRAIN['.'])[0])),
+  units:[],intents:{},wave:1,over:false,flare:0,lastMove:null,
+  items:{tonic:2,bomb:1,rope:1,boots:1,flare:1,net:1,charm:1,ration:1},
+  stats:{shoves:0,hazardShoves:0,attacks:0,kills:0,unitsLost:0,intentDmg:0,hazardTaken:0,collisions:0}};
+ map.squad.forEach((k,i)=>{const y=3-(map.squad.length-1)+2*i;G.units.push(mkUnit(k,'ally',1,Math.max(0,Math.min(H-1,y)),i));});
+ map.foes.forEach((f,i)=>{let[x,y]=[f[1],f[2]];if(unitAt(x,y)){x=8;y=(y+1)%H;}
+  G.units.push(mkUnit(f[0],'foe',x,y,i));});
+ $('log').innerHTML='';$('overlay').style.display='none';
+ log('🌊 '+map.name+' — seed '+seed+'. '+map.objText);
+ log('Yellow intent badges show exactly what each foe will do. Plan around them.');
+ planIntents();render();
+}
+function reachable(u){
+ const max=u.move+u.moveBonus;const seen=new Map([[u.x+','+u.y,0]]);const q=[[u.x,u.y,0]];
+ while(q.length){const[x,y,d]=q.shift();if(d>=max)continue;
+  for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy,k=nx+','+ny;
+   if(!inB(nx,ny)||seen.has(k))continue;const t=terrAt(nx,ny);
+   if(t==='wall')continue;const occ=unitAt(nx,ny);if(occ&&occ!==u)continue;
+   seen.set(k,d+1);q.push([nx,ny,d+1]);}}
+ seen.delete(u.x+','+u.y);return seen;}
+function effRange(u){return u.range+(terrAt(u.x,u.y)==='high'?1:0);}
+function dmgCalc(att,def,base){
+ let d=base;if(terrAt(att.x,att.y)==='high')d+=1;
+ if(terrAt(def.x,def.y)==='cover')d-=2;return Math.max(1,d);}
+function hurt(u,d,why){
+ if(u.hp<=0)return;u.hp-=d;
+ if(u.side==='ally'&&why&&why.includes('hazard'))G.stats.hazardTaken+=d;
+ log((u.side==='ally'?'💙 ':'💥 ')+u.name+' takes '+d+' ('+why+') — HP '+Math.max(0,u.hp)+'/'+u.maxhp);
+ if(u.hp<=0){log('☠ '+u.name+' is down!');
+  if(u.side==='foe'){G.stats.kills++;if(u.kind==='queen')award('Queen Toppled');}
+  else G.stats.unitsLost++;}}
+function pushUnit(u,dx,dy,steps,byPlayer){
+ if(u.anchored){log('🪢 '+u.name+' is anchored and cannot be shoved.');return false;}
+ let enteredHazard=false;
+ for(let s=0;s<steps;s++){const nx=u.x+dx,ny=u.y+dy;
+  if(!inB(nx,ny)||terrAt(nx,ny)==='wall'||unitAt(nx,ny)){
+   G.stats.collisions++;hurt(u,2,'collision');award('Wallflower');return enteredHazard;}
+  u.x=nx;u.y=ny;const t=terrAt(nx,ny);
+  if(HAZARD[t]){enteredHazard=true;hurt(u,HAZARD[t],t+' hazard');
+   if(byPlayer&&u.side==='foe'){G.stats.hazardShoves++;
+    award(t==='brine'?'Brine Baptism':t==='thorn'?'Thorn Gardener':'Deep End');
+    if(G.stats.hazardShoves>=3)award('Three in the Drink');}
+   return true;}}
+ return enteredHazard;}
+function attack(att,def,baseDmg,shoveSteps,fixedDmg){
+ const crit=fixedDmg==null&&rng()<0.15;
+ let d=fixedDmg!=null?fixedDmg:dmgCalc(att,def,baseDmg)+(crit?2:0);
+ if(att.side==='ally'){G.stats.attacks++;if(shoveSteps>0){G.stats.shoves++;award('First Shove');}}
+ log(att.icon+' '+att.name+' hits '+def.name+' for '+d+(crit?' CRIT!':'')+(shoveSteps?' and Tide-Shoves!':''));
+ hurt(def,d,'attack');
+ if(def.hp>0&&shoveSteps>0){const dx=Math.sign(def.x-att.x),dy=Math.sign(def.y-att.y);
+  const adx=Math.abs(def.x-att.x)>=Math.abs(def.y-att.y)?dx:0;
+  const ady=adx===0?dy:0;pushUnit(def,adx,ady,shoveSteps,att.side==='ally');}
+ checkEnd();}
+function planIntents(){
+ G.intents={};
+ for(const f of foes()){
+  const targets=allies();if(!targets.length)break;
+  let best=null;
+  const spots=[[f.x,f.y,0],...[...reachable(f)].map(([k,d])=>{const[x,y]=k.split(',').map(Number);return[x,y,d];})];
+  for(const[x,y]of spots){
+   const probe={...f,x,y};const r=effRange(probe);
+   for(const a of targets){const dd=Math.abs(a.x-x)+Math.abs(a.y-y);
+    if(dd<=r&&dd>0){const dmg=Math.max(1,dmgCalc(probe,a,f.dmg)-f.blinded-G.flare+(a.blinded<0?a.blinded:0));
+     const score=dmg*10-a.hp;
+     if(!best||score>best.score)best={kind:'attack',x,y,targetId:a.id,dmg,score,
+      text:f.icon+' '+f.name+' → ⚔ '+a.name.split(' ')[0]+' for '+dmg+' (shove '+f.shove+')'};}}}
+  if(!best){
+   const near=targets.slice().sort((a,b)=>dist(f,a)-dist(f,b))[0];
+   let bx=f.x,by=f.y,bd=dist(f,near);
+   for(const[x,y]of spots){const dd=Math.abs(near.x-x)+Math.abs(near.y-y);
+    if(dd<bd){bd=dd;bx=x;by=y;}}
+   best={kind:'move',x:bx,y:by,targetId:near.id,dmg:0,
+    text:f.icon+' '+f.name+' → ➜ moves toward '+near.name.split(' ')[0]};}
+  if(f.rooted)best={kind:'rooted',x:f.x,y:f.y,targetId:null,dmg:0,
+   text:f.icon+' '+f.name+' → 🕸 rooted, cannot move'+(best.kind==='attack'?' (still attacks if in range)':'')};
+  G.intents[f.id]=best;}}
+function endTurn(){
+ if(G.over||G.phase!=='player')return;
+ if(G.map.obj==='reach'&&allies().some(u=>terrAt(u.x,u.y)==='beacon'))return win('beacon held');
+ G.phase='enemy';G.sel=null;render();
+ log('— Enemy phase, turn '+G.turn+' — intents execute as previewed.');
+ const queue=foes().slice();let i=0;
+ const step=()=>{
+  if(G.over)return;
+  if(i>=queue.length){startPlayerTurn();return;}
+  const f=queue[i++];
+  if(f.hp>0){const it=G.intents[f.id];
+   if(it){if(!f.rooted&&!unitAt(it.x,it.y)){f.x=it.x;f.y=it.y;}
+    const t=G.units.find(u=>u.id===it.targetId&&u.hp>0);
+    if(it.kind==='attack'&&t&&dist(f,t)<=effRange(f)){
+     const before=t.hp;attack(f,t,f.dmg,f.shove,it.dmg);
+     G.stats.intentDmg+=Math.max(0,before-Math.max(0,t.hp));}
+    else if(it.kind==='attack')log(f.icon+' '+f.name+' lunges at empty marsh — intent dodged!');}
+   f.rooted=false;f.blinded=0;}
+  render();if(!G.over)setTimeout(step,420);};
+ setTimeout(step,350);}
+function startPlayerTurn(){
+ if(checkEnd())return;
+ G.turn++;G.phase='player';G.flare=0;G.lastMove=null;
+ for(const u of allies()){u.moved=false;u.acted=false;u.moveBonus=0;u.blinded=0;if(u.cd>0)u.cd--;}
+ if(G.map.obj==='survive'&&G.turn>G.map.need)return win('survived');
+ if(G.turn>G.map.turns&&G.map.obj!=='endless')return lose('The tide clock ran out on turn '+G.turn+
+  ' (limit '+G.map.turns+'). The objective was not finished in time.');
+ if(G.mode==='endless'&&foes().length===0)nextWave();
+ planIntents();render();
+ log('— Turn '+G.turn+': your move. Read the yellow intents first.');}
+function nextWave(){
+ G.wave++;if(G.wave>=10)award('Wave Ten');
+ const kinds=['crab','eel','heron','wisp','leech','toad','brute'];
+ const n=Math.min(3+G.wave,8);
+ for(let i=0;i<n;i++){const x=7+(i%2),y=(i*2+G.wave)%H;
+  if(!unitAt(x,y))G.units.push(mkUnit(kinds[Math.floor(rng()*Math.min(kinds.length,2+G.wave))],'foe',x,y,i));}
+ for(const u of allies())u.hp=Math.min(u.maxhp,u.hp+3);
+ log('🌊 Wave '+G.wave+' rolls in! Wardens mend 3 HP between waves.');}
+function objectiveProgress(){
+ const m=G.map;
+ if(m.obj==='shove')return 'Hazard shoves: '+G.stats.hazardShoves+' / '+m.need;
+ if(m.obj==='survive')return 'Survive: turn '+Math.min(G.turn,m.need)+' / '+m.need;
+ if(m.obj==='boss')return 'Boss HP: '+(foes().find(f=>f.kind==='brute'||f.kind==='queen')?.hp??0);
+ if(m.obj==='reach')return 'Reach the 🔔 beacon, then End Turn.';
+ if(m.obj==='endless')return 'Wave '+G.wave+' · kills '+G.stats.kills;
+ return 'Foes left: '+foes().length;}
+function checkEnd(){
+ if(G.over)return true;
+ if(allies().length===0){lose('All wardens are down. The marsh keeps its ledger without you.');return true;}
+ const m=G.map;
+ if(m.obj==='rout'&&foes().length===0){win('routed');return true;}
+ if(m.obj==='shove'&&G.stats.hazardShoves>=m.need){win('hazard shoves complete');
+  if(G.mode==='puzzle')award('Puzzle Solver');return true;}
+ if(m.obj==='boss'&&!foes().some(f=>f.kind==='brute'||f.kind==='queen')){win('boss toppled');return true;}
+ return false;}
+function stars(){let s=1;if(G.stats.unitsLost===0)s++;if(G.turn<=Math.ceil(G.map.turns*0.7))s++;return '★'.repeat(s)+'☆'.repeat(3-s);}
+function win(how){
+ if(G.over)return;G.over=true;
+ if(G.stats.unitsLost===0)award('No Warden Down');
+ if(G.stats.hazardShoves>=1&&G.stats.intentDmg===0)award('Intent Reader');
+ if(G.mode==='campaign'){unlocked=Math.max(unlocked,Math.min(MAPS.length,G.mapIdx+2));
+  store.set('saltwarden-unlocked',unlocked);
+  if(G.mapIdx===MAPS.length-1)award('Tide Master');}
+ if(G.mode==='skirmish')award('Seed Runner');
+ const rewards=[['🧪 +2 Salt Tonics',()=>G.items.tonic+=2],
+  ['💣 +1 Brine Bomb & 🎆 +1 Flare',()=>{G.items.bomb++;G.items.flare++;}],
+  ['🏅 Record the ledger (Flawless if no losses)',()=>{if(G.stats.unitsLost===0)award('Flawless Ledger');}]];
+ showOverlay('🏆 Victory — '+stars(),
+  '<p>'+G.map.name+' complete ('+how+') in '+G.turn+' turns.</p><p>Shoves '+G.stats.shoves+
+  ' · hazard shoves '+G.stats.hazardShoves+' · collisions '+G.stats.collisions+' · kills '+G.stats.kills+
+  ' · wardens lost '+G.stats.unitsLost+'.</p><p>Choose a salvage reward, then march on:</p>',
+  rewards.map(([label,fn])=>({label,fn:()=>{fn();render();}})).concat(
+   G.mode==='campaign'&&G.mapIdx<MAPS.length-1?[{label:'Next Chapter ▶',fn:()=>{
+     $('mapSel').value=G.mapIdx+1;fillMaps();$('mapSel').value=G.mapIdx+1;newBattle();}}]:[],
+   [{label:'Play Again',fn:newBattle}]));
+ render();}
+function lose(why){
+ if(G.over)return;G.over=true;
+ const tips=[];
+ if(G.stats.hazardShoves===0)tips.push('You never shoved a foe into a hazard — position so the push line ends in brine, thorn or deep water. That is the whole game.');
+ if(G.stats.intentDmg>=8)tips.push('Enemy intents dealt '+G.stats.intentDmg+' damage. The yellow badges told you exactly who would be hit — move that warden, root the foe, or blind it with the Lanternier.');
+ if(G.stats.hazardTaken>0)tips.push('Your wardens took '+G.stats.hazardTaken+' hazard damage — foes shove too. Do not stand with brine at your back.');
+ if(G.stats.unitsLost>0)tips.push(G.stats.unitsLost+' warden(s) fell. Reed cover (−2), dike height (+1 dmg/range) and the Bellkeeper heal keep a squad alive.');
+ if(!tips.length)tips.push('Try a different seed, or replay: damage is fixed and crits are seeded, so this exact battle can be solved.');
+ showOverlay('🌊 The Tide Wins','<p><b>Why you lost:</b> '+why+'</p><p><b>Ledger notes:</b></p><ul style="text-align:left">'+
+  tips.map(t=>'<li>'+t+'</li>').join('')+'</ul><p>Turn '+G.turn+' · shoves '+G.stats.shoves+
+  ' · hazard shoves '+G.stats.hazardShoves+' · kills '+G.stats.kills+'.</p>',
+  [{label:'Retry This Battle',fn:newBattle},
+   {label:'Retry, New Seed',fn:()=>{$('seedIn').value=(+$('seedIn').value||1379)+1;newBattle();}}]);
+ render();}
+function showOverlay(title,body,btns){
+ $('ovTitle').textContent=title;$('ovBody').innerHTML=body;
+ const box=$('ovBtns');box.innerHTML='';
+ for(const b of btns){const el=document.createElement('button');el.textContent=b.label;el.className='gold';
+  el.onclick=()=>{$('overlay').style.display='none';b.fn();};box.appendChild(el);}
+ $('overlay').style.display='flex';}
+function render(){
+ if(!G)return;
+ $('hud').innerHTML=
+  '<span class="pill">🗺 <b>'+G.map.name+'</b></span>'+
+  '<span class="pill">Turn <b>'+G.turn+'</b>'+(G.map.turns<900?' / '+G.map.turns:'')+'</span>'+
+  '<span class="pill">'+(G.phase==='player'?'🟢 Your phase':'🔴 Enemy phase')+'</span>'+
+  '<span class="pill">🌊 Hazard shoves <b>'+G.stats.hazardShoves+'</b></span>'+
+  '<span class="pill">Seed <b>'+G.seed+'</b></span>';
+ $('objective').textContent='🎯 '+G.map.objText+'  ·  '+objectiveProgress();
+ const sel=G.units.find(u=>u.id===G.sel);
+ const reach=sel&&!sel.moved&&G.phase==='player'?reachable(sel):new Map();
+ const board=$('board');board.innerHTML='';
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const t=terrAt(x,y);const d=document.createElement('div');
+  d.className='tile t-'+t;
+  if(reach.has(x+','+y))d.classList.add('reach');
+  const u=unitAt(x,y);
+  if(sel&&u&&u.side==='foe'&&!sel.acted&&dist(sel,u)<=effRange(sel))d.classList.add('targetable');
+  if(Object.values(G.intents).some(it=>it.x===x&&it.y===y&&it.kind==='attack'))d.classList.add('intentTile');
+  const terrLabel=Object.values(TERRAIN).find(v=>v[0]===t)[1];
+  d.innerHTML='<span class="terr">'+terrLabel+'</span>';
+  if(u){const el=document.createElement('div');
+   el.className='unit '+u.side+(u.id===G.sel?' sel':'')+
+    (u.side==='ally'&&u.moved&&u.acted?' done':'');
+   el.innerHTML=u.icon+'<small>'+u.hp+'/'+u.maxhp+'</small>';
+   el.title=u.name+' — HP '+u.hp+'/'+u.maxhp+', move '+u.move+', range '+u.range+', dmg '+u.dmg+', shove '+u.shove;
+   d.appendChild(el);
+   const bar=document.createElement('div');bar.className='hpbar';
+   bar.innerHTML='<div class="hpfill" style="width:'+Math.max(0,u.hp/u.maxhp*100)+'%"></div>';
+   d.appendChild(bar);
+   if(u.side==='foe'&&G.intents[u.id]){const it=G.intents[u.id];
+    const b=document.createElement('span');b.className='intent';
+    b.textContent=it.kind==='attack'?'⚔'+it.dmg:it.kind==='rooted'?'🕸':'➜';
+    b.title=it.text;d.appendChild(b);}}
+  d.onclick=()=>clickTile(x,y);
+  board.appendChild(d);}
+ $('intents').innerHTML=foes().map(f=>'<div class="intentRow"><b>'+(G.intents[f.id]?.text||f.name)+'</b></div>').join('')
+  ||'<div class="small">No foes remain.</div>';
+ renderSel(sel);renderSatchel();
+ $('medals').innerHTML='🏅 Medals '+medals.size+'/'+MEDALS.length+': '+
+  MEDALS.map(m=>(medals.has(m)?'★ ':'☆ ')+m).join(' · ');
+ $('endTurn').disabled=G.phase!=='player'||G.over;
+ $('undoMove').disabled=!G.lastMove||G.phase!=='player';}
+function renderSel(sel){
+ const info=$('selInfo'),act=$('actions');act.innerHTML='';
+ if(!sel){info.textContent='Select a teal warden. Teal tiles = move, red ring = attackable foe, yellow = intent.';return;}
+ const c=CLASSES[sel.kind];
+ info.innerHTML='<b style="color:#ffd98a">'+sel.icon+' '+sel.name+'</b> — HP '+sel.hp+'/'+sel.maxhp+
+  ' · move '+(sel.move+sel.moveBonus)+' · range '+effRange(sel)+' · dmg '+sel.dmg+' · shove '+sel.shove+
+  '<br>'+c.desc+'<br>AP: '+(sel.moved?'move spent':'move ready')+' · '+(sel.acted?'act spent':'act ready')+
+  (sel.anchored?' · 🪢 anchored':'')+'<br><b>'+c.ab+'</b> '+(sel.cd>0?'(cooldown '+sel.cd+')':'(ready)')+': '+c.abDesc+
+  (G.action?'<br><b style="color:#ffcf4d">Choose a target for '+G.action+'…</b>':'');
+ const mk=(label,fn,dis)=>{const b=document.createElement('button');b.textContent=label;b.disabled=!!dis;
+  b.onclick=fn;act.appendChild(b);};
+ mk('✨ '+c.ab,()=>useAbility(sel),sel.acted||sel.cd>0||G.phase!=='player');
+ mk('⏳ Wait',()=>{sel.moved=true;sel.acted=true;G.sel=null;render();},G.phase!=='player');
+ mk('🛡 Brace (−2 intent dmg to self)',()=>{sel.acted=true;sel.blinded=-2;
+  log(sel.name+' braces behind the dike.');planIntents();render();},sel.acted||G.phase!=='player');}
+function renderSatchel(){
+ const sel=G.units.find(u=>u.id===G.sel);
+ $('satchel').innerHTML=Object.entries(ITEMS).map(([k,it])=>
+  '<button data-item="'+k+'" '+(G.items[k]<=0||G.phase!=='player'?'disabled':'')+
+  ' title="'+it.desc+'">'+it.icon+' '+it.name+' ×'+G.items[k]+'</button>').join('')+
+  '<div>Select a warden first; targeted items then ask for a tile/foe.</div>';
+ $('satchel').querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>useItem(b.dataset.item,sel));}
+function clickTile(x,y){
+ if(!G||G.over||G.phase!=='player')return;
+ const u=unitAt(x,y);const sel=G.units.find(v=>v.id===G.sel);
+ if(G.action&&sel){resolveTarget(sel,x,y,u);return;}
+ if(u&&u.side==='ally'){G.sel=u.id;render();return;}
+ if(!sel)return;
+ if(u&&u.side==='foe'){
+  if(sel.acted){log(sel.name+' has already acted.');return;}
+  if(dist(sel,u)>effRange(sel)){log(u.name+' is out of range ('+effRange(sel)+'). Move closer or take high ground.');return;}
+  sel.acted=true;attack(sel,u,sel.dmg,sel.shove);planIntents();render();return;}
+ if(!sel.moved&&reachable(sel).has(x+','+y)){
+  G.lastMove={id:sel.id,x:sel.x,y:sel.y};sel.x=x;sel.y=y;sel.moved=true;
+  const t=terrAt(x,y);
+  log(sel.icon+' '+sel.name+' moves to '+t+(t==='high'?' (+1 dmg, +1 range)':t==='cover'?' (−2 dmg taken)':'')+'.');
+  if(HAZARD[t])hurt(sel,HAZARD[t],t+' hazard');
+  planIntents();render();checkEnd();}}
+function useAbility(sel){
+ const k=sel.kind;
+ const instant={
+  lantern:()=>{let n=0;for(const f of foes())if(dist(sel,f)<=2){f.blinded+=3;n++;}
+   log('🏮 Blinding Flare: '+n+' foe intent(s) weakened by 3.');},
+  bell:()=>{for(const a of allies())if(dist(sel,a)<=2){a.hp=Math.min(a.maxhp,a.hp+4);
+   log('🔔 '+a.name+' mends to '+a.hp+' HP.');}},
+  runner:()=>{sel.moved=false;sel.moveBonus=1;log('👣 Slipstream: '+sel.name+' may move again.');},
+  caller:()=>{let n=0;for(const f of foes().slice())if(dist(sel,f)<=3){n++;
+    hurt(f,2,'surge');if(f.hp>0)pushUnit(f,Math.sign(f.x-sel.x)||1,
+     Math.abs(f.x-sel.x)>=Math.abs(f.y-sel.y)?0:Math.sign(f.y-sel.y),2,true);}
+   log('🐚 Surge shoves '+n+' foe(s) with the tide.');}};
+ if(instant[k]){sel.acted=true;sel.cd=CLASSES[k].abCd;instant[k]();
+  planIntents();render();checkEnd();return;}
+ G.action=CLASSES[k].ab;render();}
+function resolveTarget(sel,x,y,u){
+ const act=G.action;G.action=null;
+ const spend=()=>{sel.acted=true;sel.cd=CLASSES[sel.kind].abCd;};
+ if(act==='item:bomb'){if(dist(sel,{x,y})>3){log('Bomb range is 3.');render();return;}
+  G.items.bomb--;log('💣 Brine Bomb bursts!');
+  for(const f of foes().slice())if(Math.abs(f.x-x)<=1&&Math.abs(f.y-y)<=1){
+   hurt(f,3,'bomb');if(f.hp>0)pushUnit(f,Math.sign(f.x-x)||1,
+    Math.abs(f.x-x)>=Math.abs(f.y-y)?0:Math.sign(f.y-y),1,true);}
+  planIntents();render();checkEnd();return;}
+ if(act==='item:net'){if(!u||u.side!=='foe'||dist(sel,u)>3){log('Pick a foe within 3.');render();return;}
+  G.items.net--;u.rooted=true;log('🥅 '+u.name+' is netted: intent cancelled to rooted.');
+  planIntents();render();return;}
+ if(!u){log('That ability needs a unit target.');render();return;}
+ switch(sel.kind){
+  case 'warden':if(u.side!=='foe'||dist(sel,u)>1){log('Bulwark Slam needs an adjacent foe.');break;}
+   spend();attack(sel,u,3,3);break;
+  case 'harpoon':if(u.side!=='foe'||dist(sel,u)>3){log('Reel In needs a foe within 3.');break;}
+   spend();hurt(u,2,'harpoon');if(u.hp>0)pushUnit(u,Math.sign(sel.x-u.x),
+    Math.abs(sel.x-u.x)>=Math.abs(sel.y-u.y)?0:Math.sign(sel.y-u.y),1,true);
+   log('🔱 Reeled '+u.name+' toward the wardens.');break;
+  case 'netter':if(u.side!=='foe'||dist(sel,u)>2){log('Cast Net needs a foe within 2.');break;}
+   spend();u.rooted=true;log('🕸 '+u.name+' rooted — its intent is pinned.');break;
+  case 'alchemist':if(dist(sel,u)>3){log('Salt Bomb range is 3.');break;}
+   spend();log('⚗ Salt Bomb!');
+   for(const f of foes().slice())if(Math.abs(f.x-u.x)<=1&&Math.abs(f.y-u.y)<=1){
+    hurt(f,3,'salt bomb');if(f.hp>0)pushUnit(f,Math.sign(f.x-u.x)||1,
+     Math.abs(f.x-u.x)>=Math.abs(f.y-u.y)?0:Math.sign(f.y-u.y),1,true);}break;
+  case 'diver':if(dist(sel,u)>3||u===sel){log('Undertow swaps with a unit within 3.');break;}
+   spend();[sel.x,u.x]=[u.x,sel.x];[sel.y,u.y]=[u.y,sel.y];
+   log('🤿 Undertow: '+sel.name+' swaps places with '+u.name+'.');break;
+  case 'archer':if(u.side!=='foe'||dist(sel,u)>4){log('Pinning Shot needs a foe within 4.');break;}
+   spend();u.rooted=true;attack(sel,u,2,0);log('🪁 '+u.name+' pinned in place.');break;
+  default:log('No target needed.');}
+ planIntents();render();checkEnd();}
+function useItem(k,sel){
+ if(G.items[k]<=0)return;
+ if(k==='flare'){G.items.flare--;G.flare+=2;log('🎆 Signal Flare: all intents −2 dmg this phase.');
+  planIntents();render();return;}
+ if(!sel){log('Select a warden first, then use the item.');return;}
+ if(k==='bomb'||k==='net'){G.action='item:'+k;log(ITEMS[k].icon+' Choose a target for '+ITEMS[k].name+'.');render();return;}
+ G.items[k]--;
+ if(k==='tonic'){sel.hp=Math.min(sel.maxhp,sel.hp+6);log('🧪 '+sel.name+' heals to '+sel.hp+' HP.');}
+ if(k==='rope'){sel.anchored=true;log('🪢 '+sel.name+' anchored: shove-proof.');}
+ if(k==='boots'){sel.moveBonus+=2;sel.moved=false;log('🥾 '+sel.name+' gains +2 move and may move again.');}
+ if(k==='charm'){sel.cd=0;log('🧿 '+sel.name+' ability recharged.');}
+ if(k==='ration'){sel.acted=false;log('🍙 '+sel.name+' may act again this turn.');}
+ planIntents();render();}
+function fillMaps(){
+ const mode=$('modeSel').value;const sel=$('mapSel');sel.innerHTML='';
+ const list=mode==='campaign'?MAPS:mode==='puzzle'?PUZZLES:[];
+ list.forEach((m,i)=>{const o=document.createElement('option');o.value=i;
+  o.textContent=m.name+(mode==='campaign'&&i>=unlocked?' 🔒':'');
+  o.disabled=mode==='campaign'&&i>=unlocked;sel.appendChild(o);});
+ sel.style.display=list.length?'':'none';
+ $('modeInfo').textContent=mode==='campaign'?'14 chapters, 10 classes, objectives: rout / hazard-shove / reach / survive / boss. Progress saves locally.':
+  mode==='puzzle'?'6 hand-built Tide-Shove trials. Every puzzle is solvable by pushing, not damage.':
+  mode==='skirmish'?'Seeded random marsh: same seed = same map, foes and crits.':
+  'Endless waves on the beacon marsh. How long can the ledger hold?';}
+$('modeSel').onchange=()=>{fillMaps();newBattle();};
+$('mapSel').onchange=newBattle;
+$('newGame').onclick=newBattle;
+$('endTurn').onclick=endTurn;
+$('undoMove').onclick=()=>{if(!G.lastMove)return;const u=G.units.find(v=>v.id===G.lastMove.id);
+ if(u&&!u.acted){u.x=G.lastMove.x;u.y=G.lastMove.y;u.moved=false;G.lastMove=null;
+  log('↩ Move undone.');planIntents();render();}};
+document.addEventListener('keydown',e=>{
+ if(e.key==='Enter'||e.key===' ') {e.preventDefault();endTurn();}
+ if(e.key==='Tab'){e.preventDefault();const ready=allies().filter(u=>!(u.moved&&u.acted));
+  if(ready.length){const i=ready.findIndex(u=>u.id===G.sel);
+   G.sel=ready[(i+1)%ready.length].id;render();}}});
+fillMaps();newBattle();
+/* Screenshot states: ?shot=start|play|end — real UI, scripted selection. */
+const shot=new URLSearchParams(location.search).get('shot');
+if(shot==='play'){const first=allies()[0];G.sel=first.id;
+ const foe=foes()[0];if(foe){/* stage a readable mid-battle: move warden toward foe */}
+ log('📸 Mid-battle: teal tiles are moves, yellow badges are enemy intents, red ring is attackable.');
+ render();}
+if(shot==='end'){G.stats.hazardShoves=3;G.stats.shoves=7;G.stats.kills=3;
+ for(const f of foes())f.hp=0;checkEnd();render();}
+</script></body></html>
